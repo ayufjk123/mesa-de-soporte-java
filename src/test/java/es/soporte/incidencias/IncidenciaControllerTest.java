@@ -7,12 +7,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasEntry;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -88,6 +92,27 @@ class IncidenciaControllerTest {
                 .andExpect(jsonPath("$.version").value(0))
                 .andExpect(jsonPath("$.estado").value("ABIERTA"))
                 .andExpect(jsonPath("$.usuarioNombre").value("Lucía Martín"));
+    }
+
+    @Test
+    @Transactional
+    void revierteElAltaDeUnaIncidenciaSinUsuario() throws Exception {
+        String titulo = "Fallo en el lector de tarjetas";
+        mockMvc.perform(post("/api/incidencias").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"titulo":"%s","prioridad":"BAJA"}
+                                """.formatted(titulo)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.titulo").value(titulo))
+                .andExpect(jsonPath("$.usuarioId").value(nullValue()))
+                .andExpect(jsonPath("$.usuarioNombre").value(nullValue()));
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+
+        mockMvc.perform(get("/api/incidencias"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].titulo", not(hasItem(titulo))));
     }
 
     @Test

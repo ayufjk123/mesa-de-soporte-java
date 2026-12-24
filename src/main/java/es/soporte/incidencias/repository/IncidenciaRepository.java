@@ -4,10 +4,18 @@ import es.soporte.incidencias.dto.NuevaIncidencia;
 import es.soporte.incidencias.model.Estado;
 import es.soporte.incidencias.model.Incidencia;
 import es.soporte.incidencias.model.Prioridad;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.jdbc.UncategorizedSQLException;
+import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.stereotype.Repository;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Types;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -20,61 +28,110 @@ public class IncidenciaRepository {
             FROM incidencia i LEFT JOIN usuario u ON u.id = i.usuario_id
             """;
 
-    private final JdbcClient db;
+    private final DataSource dataSource;
 
-    public IncidenciaRepository(JdbcClient db) {
-        this.db = db;
+    public IncidenciaRepository(DataSource dataSource) {
+        // Dentro de @Transactional, getConnection() reutiliza la conexión del servicio.
+        this.dataSource = new TransactionAwareDataSourceProxy(dataSource);
     }
 
     public List<Incidencia> listar(Estado estado, Prioridad prioridad) {
-        StringBuilder sql = new StringBuilder(CONSULTA);
-        sql.append(" WHERE 1=1");
+        StringBuilder sql = new StringBuilder(CONSULTA).append(" WHERE 1=1");
+        List<String> parametros = new ArrayList<>();
         if (estado != null) {
-            sql.append(" AND i.estado = :estado");
+            sql.append(" AND i.estado = ?");
+            parametros.add(estado.name());
         }
         if (prioridad != null) {
-            sql.append(" AND i.prioridad = :prioridad");
+            sql.append(" AND i.prioridad = ?");
+            parametros.add(prioridad.name());
         }
         // El id desempata si dos incidencias tienen la misma fecha de creación.
         sql.append(" ORDER BY i.fecha_creacion DESC, i.id DESC");
-        var consulta = db.sql(sql.toString());
-        if (estado != null) {
-            consulta.param("estado", estado.name());
+
+        try (Connection conexion = dataSource.getConnection();
+             PreparedStatement consulta = conexion.prepareStatement(sql.toString())) {
+            for (int i = 0; i < parametros.size(); i++) {
+                consulta.setString(i + 1, parametros.get(i));
+            }
+            try (ResultSet filas = consulta.executeQuery()) {
+                List<Incidencia> incidencias = new ArrayList<>();
+                while (filas.next()) {
+                    incidencias.add(leerIncidencia(filas));
+                }
+                return incidencias;
+            }
+        } catch (SQLException ex) {
+            throw new UncategorizedSQLException("Listar incidencias", sql.toString(), ex);
         }
-        if (prioridad != null) {
-            consulta.param("prioridad", prioridad.name());
-        }
-        return consulta.query(Incidencia.class).list();
     }
 
     public Optional<Incidencia> buscar(long id) {
-        return db.sql(CONSULTA + " WHERE i.id = ?").param(id).query(Incidencia.class).optional();
+        String sql = CONSULTA + " WHERE i.id = ?";
+        try (Connection conexion = dataSource.getConnection();
+             PreparedStatement consulta = conexion.prepareStatement(sql)) {
+            consulta.setLong(1, id);
+            try (ResultSet filas = consulta.executeQuery()) {
+                return filas.next() ? Optional.of(leerIncidencia(filas)) : Optional.empty();
+            }
+        } catch (SQLException ex) {
+            throw new UncategorizedSQLException("Buscar incidencia", sql, ex);
+        }
+    }
+
+    private Incidencia leerIncidencia(ResultSet fila) throws SQLException {
+        return new Incidencia(
+                fila.getLong("id"),
+                fila.getString("titulo"),
+                fila.getString("descripcion"),
+                Prioridad.valueOf(fila.getString("prioridad")),
+                Estado.valueOf(fila.getString("estado")),
+                fila.getObject("fecha_creacion", OffsetDateTime.class),
+                fila.getObject("usuario_id", Long.class),
+                fila.getString("usuario_nombre"),
+                fila.getLong("version")
+        );
     }
 
     public long insertar(NuevaIncidencia datos, Estado inicial) {
-        var claves = new GeneratedKeyHolder();
-        db.sql("""
+        String sql = """
                 INSERT INTO incidencia (titulo, descripcion, prioridad, estado, usuario_id)
                 VALUES (?, ?, ?, ?, ?)
-                """)
-                .params(datos.titulo().strip(), datos.descripcion(), datos.prioridad().name(),
-                        inicial.name(), datos.usuarioId())
-                .update(claves, "id");
-        Number key = claves.getKey();
-        if (key != null) {
-            return key.longValue();
-        } else {
-            throw new IllegalStateException("No se pudo obtener el ID generado.");
+                """;
+        try (Connection conexion = dataSource.getConnection();
+             PreparedStatement insercion = conexion.prepareStatement(sql, new String[]{"id"})) {
+            insercion.setString(1, datos.titulo().strip());
+            insercion.setString(2, datos.descripcion());
+            insercion.setString(3, datos.prioridad().name());
+            insercion.setString(4, inicial.name());
+            insercion.setObject(5, datos.usuarioId(), Types.BIGINT);
+            insercion.executeUpdate();
+
+            try (ResultSet claves = insercion.getGeneratedKeys()) {
+                if (!claves.next()) {
+                    throw new IllegalStateException("No se pudo obtener el ID generado.");
+                }
+                return claves.getLong(1);
+            }
+        } catch (SQLException ex) {
+            throw new UncategorizedSQLException("Crear incidencia", sql, ex);
         }
     }
 
     public int actualizarEstado(long id, Estado estado, long version) {
-        return db.sql("""
+        String sql = """
                 UPDATE incidencia
                 SET estado = ?, version = version + 1
                 WHERE id = ? AND version = ?
-                """)
-                .params(estado.name(), id, version)
-                .update();
+                """;
+        try (Connection conexion = dataSource.getConnection();
+             PreparedStatement cambio = conexion.prepareStatement(sql)) {
+            cambio.setString(1, estado.name());
+            cambio.setLong(2, id);
+            cambio.setLong(3, version);
+            return cambio.executeUpdate();
+        } catch (SQLException ex) {
+            throw new UncategorizedSQLException("Cambiar el estado de la incidencia", sql, ex);
+        }
     }
 }

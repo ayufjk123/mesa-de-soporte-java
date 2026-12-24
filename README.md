@@ -65,7 +65,8 @@ Con la versión vigente, repetir el estado actual devuelve 200 sin incrementar l
 ## Decisiones técnicas
 
 - Los controladores validan la entrada y gestionan HTTP. Los servicios aplican las reglas de negocio y los repositorios concentran el SQL. Un manejador global unifica los errores.
-- `JdbcClient` permite enlazar parámetros y ver el SQL de los filtros. El `LEFT JOIN` conserva las incidencias sin usuario. Se ordenan por fecha descendente y, en caso de empate, por identificador descendente.
+- Los repositorios usan JDBC con `DataSource` y `PreparedStatement`. Los valores de los filtros se pasan como parámetros. El `LEFT JOIN` conserva las incidencias sin usuario y el identificador desempata las que tienen la misma fecha de creación.
+- `TransactionAwareDataSourceProxy` permite usar `try-with-resources` sin cerrar antes de tiempo la conexión de la transacción. Así, la inserción y la consulta de la incidencia recién creada comparten conexión.
 - El bloqueo optimista permite leer sin bloquear la fila. El `UPDATE` comprueba el identificador y la versión e incrementa la versión en la misma sentencia. Si otra petición se adelanta, no se actualiza ninguna fila y el servicio devuelve un conflicto.
 
 ## Límites y mejoras
