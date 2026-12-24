@@ -1,0 +1,10 @@
+/target/
+/.sonar/
+.idea/
+.vscode/
+*.iml
+.settings/
+.classpath
+.project
+*.log
+.DS_Store

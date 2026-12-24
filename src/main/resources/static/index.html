@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Incidencias · Mesa de soporte</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header><div class="ancho marca">
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="#3155cc"/>
+      <path d="M8 16a8 8 0 0 1 16 0v5q0 4-7 4M8 15h3v6H8zM21 15h3v6h-3z" fill="none" stroke="white" stroke-width="2.2" stroke-linejoin="round"/>
+    </svg>
+    Mesa de soporte
+  </div></header>
+  <main class="ancho">
+    <div class="fila">
+      <h1>Incidencias</h1>
+      <button id="nueva"><span aria-hidden="true">＋</span> Nueva incidencia</button>
+    </div>
+    <section aria-label="Listado de incidencias">
+      <div class="fila barra">
+        <label>Estado
+          <select id="estado">
+            <option value="">Todos los estados</option>
+            <option value="ABIERTA">Abierta</option>
+            <option value="EN_CURSO">En curso</option>
+            <option value="CERRADA">Cerrada</option>
+          </select>
+        </label>
+        <button id="actualizar" class="secundario">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-15-3M4 13a8 8 0 0 0 15 3"/>
+          </svg> Actualizar
+        </button>
+      </div>
+      <p role="alert" id="error"></p>
+      <div class="tabla">
+        <table aria-label="Incidencias de soporte">
+          <thead><tr>
+            <th>ID</th><th>Título</th><th>Prioridad</th><th>Estado</th>
+            <th>Asignado a</th><th>Creación</th>
+          </tr></thead>
+          <tbody id="filas"></tbody>
+        </table>
+      </div>
+      <footer role="status" id="resumen"></footer>
+    </section>
+  </main>
+  <dialog id="alta" aria-labelledby="encabezado">
+    <form>
+      <h2 id="encabezado">Nueva incidencia</h2>
+      <label>Título<input name="titulo" required maxlength="100" pattern=".*\S.*" autofocus></label>
+      <label>Descripción (opcional)<textarea name="descripcion" rows="3"></textarea></label>
+      <label>Prioridad<select name="prioridad">
+        <option value="BAJA">Baja</option><option value="MEDIA" selected>Media</option>
+        <option value="ALTA">Alta</option>
+      </select></label>
+      <label>Asignado a<select name="usuarioId"><option value="">Sin asignar</option></select></label>
+      <p role="alert" id="errorForm"></p>
+      <div class="fila">
+        <button type="button" class="secundario" id="cancelar">Cancelar</button>
+        <button type="submit" id="crear">Crear incidencia</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="cambio" aria-labelledby="tituloCambio" aria-describedby="detalleCambio">
+    <form>
+      <h2 id="tituloCambio">Cambiar estado</h2>
+      <p id="detalleCambio"></p>
+      <div class="fila">
+        <span id="estadoActual" class="estado"></span>
+        <span id="version"></span>
+      </div>
+      <label>Nuevo estado
+        <select id="nuevoEstado" required autofocus>
+          <option value="">Selecciona un estado</option>
+          <option value="ABIERTA">Abierta</option>
+          <option value="EN_CURSO">En curso</option>
+          <option value="CERRADA">Cerrada</option>
+        </select>
+      </label>
+      <p id="avisoCierre" hidden>Una vez cerrada, la incidencia no se puede reabrir.</p>
+      <p role="alert" id="errorCambio"></p>
+      <div class="fila">
+        <button type="button" class="secundario" id="cancelarCambio">Cancelar</button>
+        <button type="submit" id="guardarCambio">Guardar cambio</button>
+        <button type="button" id="refrescar" hidden>Actualizar lista</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
